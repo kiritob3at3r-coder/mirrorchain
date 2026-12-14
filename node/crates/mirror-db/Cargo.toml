@@ -1,0 +1,23 @@
+[package]
+name = "mirror-db"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+alloy = { workspace = true }
+revm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+eyre = { workspace = true }
+thiserror = { workspace = true }
+hex = { workspace = true }
+parking_lot = { workspace = true }
+dashmap = { workspace = true }
+lru = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+sha3 = { workspace = true }
+reqwest = { workspace = true }
+rocksdb = { workspace = true }

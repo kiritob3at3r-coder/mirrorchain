@@ -1,0 +1,18 @@
+{
+  "name": "mirrorchain-indexer",
+  "version": "0.1.0",
+  "description": "MirrorChain block indexer + explorer API",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "ethers": "^6.13.0",
+    "express": "^4.21.0",
+    "mongodb": "^6.8.0",
+    "solc": "^0.8.28",
+    "ws": "^8.21.3"
+  }
+}

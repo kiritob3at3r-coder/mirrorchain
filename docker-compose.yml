@@ -1,0 +1,131 @@
+services:
+  node:
+    build:
+      context: ./node
+      dockerfile: Dockerfile
+    container_name: mirrorchain-node
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - UPSTREAM_RPC=http://127.0.0.1:8547
+      - UPSTREAM_WS=ws://127.0.0.1:8548
+      - FORK_BLOCK=${FORK_BLOCK:-latest}
+      - CHAIN_ID_MODE=${CHAIN_ID_MODE:-inherit}
+      - CHAIN_ID_OVERRIDE=${CHAIN_ID_OVERRIDE:-946630}
+      - BLOCK_TIME_MS=${BLOCK_TIME_MS:-auto}
+      - MINING_MODE=${MINING_MODE:-interval}
+      - MIRROR_RPC_PORT=9045
+      - MIRROR_WS_PORT=9046
+      - PERSIST_DIR=/data
+      - DEV_MNEMONIC=${DEV_MNEMONIC:-test test test test test test test test test test test junk}
+      - DEV_ACCOUNTS=${DEV_ACCOUNTS:-10}
+      - DEV_BALANCE_ETH=${DEV_BALANCE_ETH:-10000}
+      - UPSTREAM_MAX_CONCURRENCY=${UPSTREAM_MAX_CONCURRENCY:-16}
+      - ADMIN_SECRET=${ADMIN_SECRET}
+      - RUST_LOG=info,mirror_node=debug,mirror_rpc=debug,mirror_core=debug
+    volumes:
+      - mirrorchain_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-X", "POST", "-H", "Content-Type: application/json", "-d", "{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}", "http://127.0.0.1:9045"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "8"
+          memory: 16G
+
+  mongo:
+    image: mongo:7
+    container_name: mirrorchain-mongo
+    restart: unless-stopped
+    # Host network: mongo listens on port 9055 to avoid conflict with system mongo on 27017
+    # Bound to 127.0.0.1 via mongod --bind_ip
+    network_mode: host
+    command: ["mongod", "--port", "9055", "--bind_ip", "127.0.0.1", "--dbpath", "/data/db"]
+    volumes:
+      - mirrorchain_mongo:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "9055", "--eval", "db.adminCommand('ping')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 4G
+
+  indexer:
+    build:
+      context: ./indexer
+      dockerfile: Dockerfile
+    container_name: mirrorchain-indexer
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - MONGO_URI=mongodb://127.0.0.1:9055/mirrorchain
+      - MIRROR_RPC_URL=http://127.0.0.1:9045
+      - UPSTREAM_RPC_URL=http://127.0.0.1:8547
+      - INDEXER_API_PORT=9050
+      - ADMIN_SECRET=${ADMIN_SECRET}
+      - FORK_BLOCK=${FORK_BLOCK:-0}
+      - API_KEYS=${API_KEYS}
+      - FAUCET_UNLIMITED_KEYS=${FAUCET_UNLIMITED_KEYS}
+      - FAUCET_AMOUNT_ETH=${FAUCET_AMOUNT_ETH:-1}
+      - FAUCET_WALLET_KEY=${FAUCET_WALLET_KEY}
+      - FAUCET_REFILL_THRESHOLD_ETH=${FAUCET_REFILL_THRESHOLD_ETH:-1000}
+      - FAUCET_REFILL_AMOUNT_ETH=${FAUCET_REFILL_AMOUNT_ETH:-100000}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      node:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9050/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+
+  explorer:
+    build:
+      context: ./explorer
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_CHAIN_NAME: MirrorChain DevNet
+    container_name: mirrorchain-explorer
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - API_URL=http://127.0.0.1:9050
+      - PORT=9060
+      - HOSTNAME=0.0.0.0
+      - MIRROR_RPC_URL=http://127.0.0.1:9045
+      - ADMIN_SECRET=${ADMIN_SECRET}
+    depends_on:
+      indexer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9060/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+
+volumes:
+  mirrorchain_data:
+  mirrorchain_mongo:
